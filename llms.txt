@@ -1,0 +1,52 @@
+# BlobMin
+
+> BobloScript's single-file Roblox Luau UI library, forked from Mystrix Lib. Use the exact method names and option casing in Source.luau.
+
+## Primary references
+
+- [Quick start](https://github.com/bobloscript/BlobMin/blob/main/README.md)
+- [Russian quick start](https://github.com/bobloscript/BlobMin/blob/main/README.ru.md)
+- [API and control signatures](https://github.com/bobloscript/BlobMin/blob/main/docs/API.md)
+- [Library source](https://raw.githubusercontent.com/bobloscript/BlobMin/main/Source.luau)
+- [Six-language test panel](https://raw.githubusercontent.com/bobloscript/BlobMin/main/Example.luau)
+
+## Construction
+
+Source.luau returns the library table. Example.luau creates a window and runs eight checks. The remote loaders need game:HttpGet and loadstring. Review the source and use a commit SHA for repeatable builds.
+
+```lua
+local BlobMin = loadstring(game:HttpGet("https://raw.githubusercontent.com/bobloscript/BlobMin/main/Source.luau"))()
+
+local window = BlobMin.new({
+    Script = "My panel",
+    ConfigFolder = "BobloScript/MyPanel",
+    NoLucideFetch = true,
+    Translations = {
+        ru = { ["Preview"] = "Предпросмотр", ["Show message"] = "Показать сообщение",
+               ["Hello!"] = "Привет!" },
+    },
+})
+
+local tab = window:Tab({ Name = "Main", Icon = "layout" })
+local panel = tab:Section({ Name = "Preview", Icon = "smile", Side = 1 })
+panel:Button({
+    Name = "Show message",
+    Primary = true,
+    Callback = function()
+        window:Notify("Hello!", "Success")
+    end,
+})
+
+window:BuildSettings(window:Tab({ Name = "Settings", Icon = "gear" }))
+window:FinishLoading()
+```
+
+## Usage notes
+
+- Call BlobMin.new with a dot. Call methods on the window, tab, section and returned controls with a colon. Creating a new window replaces the previous one.
+- Use window:Tab, tab:Section and section:Toggle, Button, Slider, RangeSlider, Dropdown, Listbox, Textbox, InputButton, Keybind, Colorpicker, Label, Paragraph or Divider. Side is 1 or 2. Use Name and Callback for controls.
+- Multi-select Default and Set expect arrays. The callback receives a map of selected options. RangeSlider receives a table containing two numbers. Slider precision uses Decimals.
+- Use distinct ConfigFolder values for separate projects. Use stable Flag values for saved controls. Create controls before BuildSettings so profile autoload can restore them.
+- Declare Translations using per-language tables keyed by original strings. Codes are en, ru, pt, es, tr, id. Saved choice takes priority over Language, then client locale, then English.
+- The default theme is BobloScript. The watermark and hotkey list start disabled. Right Shift, minus and × minimize to the island. Use window:Close() to unload.
+- NoLucideFetch = true prevents the optional remote Lucide script request. Use built-in icons such as layout, gear, check, file and smile.
