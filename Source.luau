@@ -4514,7 +4514,6 @@ function Window:SetVisible(visible)
 	if self.Closing or self.Destroyed or self.Visible == visible then return end
 	self.Visible = visible
 	self:CloseFloating()
-	self.ModalButton.Visible = visible
 	if not visible and self.Search.Open then self:CloseSearch() end
 	if visible and self.Minimized then
 		self.Minimized = false
@@ -4680,7 +4679,6 @@ function Window:Close()
 	if self.Closing then return end
 	self.Closing = true
 	self:CloseFloating()
-	self.ModalButton.Visible = false
 	for _, frame in { self.Watermark, self.Hotkeys, self.FloatButton } do
 		if frame.Visible then newFader(frame):Hide() end
 	end
@@ -5950,7 +5948,6 @@ function BlobMin.new(options)
 	addShadow(root, "Large")
 	win.Root = root
 	win.Fader = newFader(holder)
-	win.ModalButton = new("TextButton", { Modal = true, Size = Offset(1, 1) }, holder)
 
 	local sidebar = new("Frame", { Size = Dim2(0, Metrics.SidebarW, 1, 0) }, root)
 	win.Sidebar = sidebar
