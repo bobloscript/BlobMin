@@ -139,3 +139,26 @@ Create all controls before `window:BuildSettings(settingsTab)` so autoload can f
 | `window:Toggle()` / `window:SetVisible(boolean)` | Toggles or sets visibility. |
 | `window:IsAlive()` | Checks whether the window is mounted and still open. |
 | `window:Close()` / `window:Destroy()` | Unloads with a fade or destroys immediately. The header × only minimizes. |
+
+## Dynamic controls and pages
+
+Call `section:SetVisible(false)` or `control:SetVisible(false)` to remove a section or row from layout and search. Passing `true` restores it. Hiding a control preserves its value and callback. `section:SetTitle(name)` and `control:SetTitle(name)` change the displayed caption and search entry while preserving the profile flag. Text inputs update their placeholder. Use `:Set(text)` for their contents.
+
+```lua
+local order = panel:SortableDropdown({
+    Name = "Order", Options = {"First", "Second", "Third"}, MaxRows = 5,
+    Callback = function(names) print(table.concat(names, ", ")) end,
+})
+order:Move(3, 1, true)
+order:Toggle(true)
+local chart = panel:Chart({Name = "Speed", Values = {10, 16, 13}, MaxPoints = 60})
+chart:Push(19)
+local page = window:CustomPage({Name = "Details"})
+page:Section({Name = "History", Side = 2}):Label({Name = "Last minute"})
+panel:Button({Name = "Details", Callback = function() page:Open() end})
+```
+
+- `SortableDropdown` takes an ordered array. Drag a row or use the arrows. `:Move(from, to, silent)` uses one-based indices. `:Set(array, silent)` replaces the order. `:SetOptions(array)` replaces it silently. `Format(value)` supplies display text, and `Open` sets the initial state.
+- `Chart` draws a bar series with the range and latest value. `:Set(numbers)` replaces samples. `:Push(number)` appends a sample. `MaxPoints` is bounded to 2–200. Set `Min`, `Max`, `Height` and `Format(number)` as needed.
+- `window:CustomPage({Name, BackText, Build, OnOpen, OnClose})` creates a private two-column page. Create a regular tab first. Add controls to `page.Back` or call `page:Section(options)`. `:Open()` remembers the current tab, `:Close()` returns to it. Build runs once, OnOpen runs on opening and OnClose runs on explicit close.
+- `window:Overlay({Name, Width, Position})` returns a draggable HUD panel. Use `:Set(lines)` with a string array or `:Set({})` to hide it.

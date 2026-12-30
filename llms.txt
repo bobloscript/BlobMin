@@ -50,3 +50,4 @@ window:FinishLoading()
 - Declare Translations using per-language tables keyed by original strings. Codes are en, ru, pt, es, tr, id. Saved choice takes priority over Language, then client locale, then English.
 - The default theme is BobloScript. The watermark and hotkey list start disabled. Right Shift, minus and × minimize to the island. Use window:Close() to unload.
 - NoLucideFetch = true prevents the optional remote Lucide script request. Use built-in icons such as layout, gear, check, file and smile.
+- Sections and ordinary controls expose SetVisible(bool) and SetTitle(text). Section:SortableDropdown takes ordered Options, Section:Chart takes numeric Values, Window:CustomPage creates a private page with Open and Close. See docs/API.md for examples.

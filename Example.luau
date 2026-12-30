@@ -422,6 +422,23 @@ local function build()
     actions:Button({ Name = "Очистить", Callback = function() win:ClearNotifications() end })
     actions:Paragraph({ Title = "Проверка цвета", Text = "Включите «Свой цвет», выберите оттенок и нажмите «Показать»." })
 
+    if win.CustomPage then
+        local demo = win:Tab({ Name = "Динамика", Icon = "layout" })
+        local tools = demo:Section({ Name = "Очередь", Side = 1 })
+        local series = demo:Section({ Name = "График", Side = 2 })
+        local chart = series:Chart({ Name = "Значения", Values = {2, 4, 3, 7, 6}, MaxPoints = 24 })
+        local page = win:CustomPage({ Name = "Подробности", BackText = "Назад" })
+        local details = page.Back:Label({ Name = "A → B → C" })
+        tools:SortableDropdown({
+            Name = "Порядок", Options = {"A", "B", "C"}, Open = true, NoSave = true,
+            Callback = function(values) details:SetTitle(table.concat(values, " → ")) end,
+        })
+        tools:Button({ Name = "Подробности", Callback = function() page:Open() end })
+        tools:Toggle({ Name = "Показывать график", Default = true, NoSave = true,
+            Callback = function(value) series:SetVisible(value) end })
+        series:Slider({ Name = "Добавить точку", Min = 0, Max = 10, NoSave = true,
+            Callback = function(value) chart:Push(value) end })
+    end
     win:BuildSettings(win:Tab({ Name = "Настройки", Icon = "gear" }))
     runChecks()
     win:FinishLoading()

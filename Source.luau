@@ -1701,6 +1701,7 @@ end
 function Column:Layout(animated)
 	local y = 0
 	for _, section in self.Sections do
+		if not section.Root.Visible then continue end
 		section.Y = y
 		if not section.Dragging and not section.Dropping then
 			place(section.Root, "Position", Offset(0, y), animated, "Settle")
@@ -1889,7 +1890,47 @@ local function addInlineControls(section, item, options, name)
 	return keybind, color
 end
 
+function Section:SetVisible(visible)
+	if self.Root.Visible == visible then return end
+	self.Root.Visible = visible
+	self.Window:CloseFloating()
+	self.Column:Layout(false)
+	self.Window.Search.Dirty = true
+end
+
+function Section:SetTitle(name)
+	self.Name = name
+	setText(self.Title, name)
+	self.Window.Search.Dirty = true
+end
+
+function Section:_control(object, item)
+	local section = self
+	function object:SetVisible(visible)
+		if item.Visible == visible then return end
+		item.Visible, item.Frame.Visible = visible, visible
+		section.Window:CloseFloating()
+		section:Layout(false)
+		section.Window.Search.Dirty = true
+	end
+	function object:SetTitle(name)
+		item.Name = name
+		if item.TitleChanged then item.TitleChanged(name) end
+		local caption = item.Caption or item.Label
+		if caption then
+			setText(caption, name)
+		elseif item.Kind == "Textbox" then
+			setText(object.Instance, name, "PlaceholderText")
+		elseif item.Kind == "Paragraph" then
+			object:Set({Title=name})
+		end
+		section.Window.Search.Dirty = true
+	end
+	return object
+end
+
 local function register(section, object, options, item)
+	section:_control(object, item)
 	local win = section.Window
 	if options.Description then win:_describe(item, options.Description) end
 	win.FlagOwners[item] = object
@@ -1992,7 +2033,7 @@ function Section:Label(options)
 	local object = { Item = item, Instance = text }
 	function object:Set(value) setText(text, value) end
 	object.Keybind, object.Color = addInlineControls(self, item, options, name)
-	return object
+	return self:_control(object, item)
 end
 
 do
@@ -2069,6 +2110,7 @@ do
 		local hasText = type(text) == "string" and text ~= ""
 		local height = hasText and 18 or Metrics.DividerH
 		local item = self:_item(height, "Divider", nil, false)
+		self:_control(item, item)
 
 		local function makeLine()
 			return new("Frame", {
@@ -2101,6 +2143,7 @@ do
 			Size = Offset(0, height),
 		}, item.Frame)
 
+		item.Caption = caption
 		watchLayout(item.Frame, { caption }, function(width, isCurrent)
 			local bounds = measure(caption, 0)
 			if not bounds or not isCurrent() then return end
@@ -2198,7 +2241,7 @@ do
 			section:Layout(false)
 		end
 
-		return paragraph
+		return self:_control(paragraph, item)
 	end
 end
 
@@ -2351,6 +2394,7 @@ function Section:Slider(options)
 
 	table.insert(self.Window.ResizeJobs, function() render(false) end)
 	slider:Set(options.Default or minimum, true, false)
+	item.Caption = caption
 	local flag = register(self, slider, options, item)
 	if flag then
 		if setting.Editable then self.Window.Flags[flag .. "/Suffix"] = setting end
@@ -2494,6 +2538,7 @@ function Section:RangeSlider(options)
 
 	table.insert(self.Window.ResizeJobs, function() render(false) end)
 	range:Set(range.Value, true, false)
+	item.Caption = caption
 	local flag = register(self, range, options, item)
 	if flag then
 		if setting.Editable then self.Window.Flags[flag .. "/Suffix"] = setting end
@@ -2948,7 +2993,7 @@ end
 
 function Section:Dropdown(options)
 	local item = self:_item(Metrics.DropdownH, "Dropdown", options.Name)
-	label(item.Frame, { Text = options.Name, Truncate = Enum.TextTruncate.AtEnd })
+	item.Caption = label(item.Frame, { Text = options.Name, Truncate = Enum.TextTruncate.AtEnd })
 	options.Y = Metrics.DropdownH - Metrics.InputH
 	local dropdown = buildDropdown(self.Window, item.Frame, options)
 	dropdown.Item = item
@@ -2962,7 +3007,8 @@ function Section:Button(options)
 	local button = new("TextButton", { Position = Offset(1, 1), Size = Dim2(1, -2, 0, Metrics.ButtonH - 2), Radius = Metrics.Radius, Border = "Outline", BackgroundTransparency = 0 }, item.Frame)
 	interactive(button, "Element", "HoveredElement", "Inline", nil, options.Primary)
 	addGradient(button)
-	local _, setWidth = centeredLabel(button, trackWidth(win), { Text = options.Name, Fg = options.Primary and Site.onAccent or "Text", Weight = options.Primary and Enum.FontWeight.Bold or nil, TextSize = 13, RowH = Metrics.ButtonH - 2 })
+	local caption, setWidth = centeredLabel(button, trackWidth(win), { Text = options.Name, Fg = options.Primary and Site.onAccent or "Text", Weight = options.Primary and Enum.FontWeight.Bold or nil, TextSize = 13, RowH = Metrics.ButtonH - 2 })
+	item.Caption = caption
 	local object = { Item = item, Instance = button, Callback = options.Callback }
 
 	local function resize(extra)
@@ -3095,6 +3141,7 @@ function Section:Listbox(options)
 	local listbox = { Options = {}, Value = nil, Item = item, Callback = options.Callback }
 	self.Window:_addScroll(frame, item.Frame, -5)
 	local rows = {}
+	item.Caption = label(item.Frame, {Text=options.Name or "", Truncate=Enum.TextTruncate.AtEnd})
 	local emptyText = label(frame, { Fg = "InactiveText", Text = options.Empty or "Nothing here yet", TextSize = 13, X = 10, Y = 2, RowH = Metrics.ListRowH, Right = 8 })
 
 	local function paint(animated)
@@ -3142,8 +3189,15 @@ function Section:Listbox(options)
 		paint(false)
 	end
 
+	local function titleSpace(name)
+		local inset = name and name ~= "" and Metrics.Row or 0
+		frame.Position = Offset(1, 1+inset)
+		frame.Size = Dim2(1,-2,0,height-2-inset)
+	end
+	titleSpace(options.Name)
+	item.TitleChanged = titleSpace
 	listbox:SetOptions(options.Options or {})
-	return listbox
+	return self:_control(listbox, item)
 end
 
 function Section:_beginDrag(immediate, input)
@@ -3529,6 +3583,10 @@ function Window:Tab(options)
 	hoverable(button, function() hovering = true; paint() end, function() hovering = false; paint() end)
 	Scrolling.Tap(button, function() self:SelectTab(tab) end)
 	table.insert(self.Tabs, tab)
+	if options.Private then
+		tab.Private, tab.Hidden, button.Visible = true, true, false
+		return tab
+	end
 	table.insert(self.SidebarItems, tab)
 	self:_layoutSidebar(false)
 	if not self.CurrentTab then self:SelectTab(tab, true) end
@@ -4352,9 +4410,11 @@ function Window:_buildSearch()
 				end
 			end
 			for _, section in self.Sections do
+				if not section.Root.Visible or section.Tab.Private then continue end
 				add(section, section.Name, Lang.text(section.Tab.Name) .. " / " .. Lang.text(section.Name) .. "  \u{00B7}  " .. Lang.text("Section"))
 			end
 			for _, item in self.Index do
+				if not item.Visible or not item.Section.Root.Visible or item.Section.Tab.Private then continue end
 				add(item, item.Name, Lang.text(item.Section.Tab.Name) .. " / " .. Lang.text(item.Section.Name) .. "  \u{00B7}  " .. Lang.text(item.Kind))
 			end
 		end
@@ -5459,7 +5519,7 @@ function Window:_updateTooltip()
 		local point = mousePos()
 		for _, item in self.Described do
 			local section = item.Section
-			if item.Visible and section.Tab == self.CurrentTab and not section.Collapsed and not section.Dragging
+			if item.Visible and section.Root.Visible and section.Tab == self.CurrentTab and not section.Collapsed and not section.Dragging
 				and inside(item.Frame, point) and inside(section.Column.Scroll, point) then
 				target = item
 				break
@@ -5514,6 +5574,7 @@ function Window:IsAlive()
 end
 
 function Window:Destroy()
+	if self.Destroyed then return end
 	self.Destroyed = true
 	for _, connection in self.Connections do connection:Disconnect() end
 	table.clear(Jobs)
@@ -5897,6 +5958,178 @@ function Window:_buildLanguageButton()
 	end)
 end
 
+
+-- Additional controls share the window's text, theme, scrolling and drag machinery.
+function Section:SortableDropdown(options)
+	local line = TouchOnly and 36 or 28
+	local item = self:_item(line, "SortableDropdown", options.Name)
+	local head = new("TextButton", { Bg="Element", Radius=Metrics.Radius, Size=Dim2(1,0,0,line) }, item.Frame)
+	item.Caption = label(head, {Text=options.Name, X=8, Right=34, RowH=line, Truncate=Enum.TextTruncate.AtEnd})
+	local arrow = label(head, {Text="+", X=0, RowH=line, Right=8})
+	arrow.TextXAlignment = Enum.TextXAlignment.Right
+	local body = new("ScrollingFrame", {Visible=false, Position=Offset(0,line), Size=Offset(0,0),
+		CanvasSize=Offset(0,0), ScrollBarThickness=2, ClipsDescendants=true}, item.Frame)
+	self.Window:_addScroll(body, item.Frame, -5)
+	local obj = {Item=item, Value={}, Open=false, Callback=options.Callback}
+	local rows = {}
+	local function layout()
+		local h = line * math.min(math.max(1, #obj.Value), options.MaxRows or 6)
+		body.Visible = obj.Open
+		body.Size, body.CanvasSize = Dim2(1,0,0,h), Offset(0,line * #obj.Value)
+		setText(arrow, obj.Open and "−" or "+")
+		item.Height = line + (obj.Open and h or 0)
+		item.Frame.Size = Dim2(1,0,0,item.Height)
+		self:Layout(false)
+	end
+	function obj:Toggle(open)
+		if open == nil then open = not self.Open end
+		self.Open = open
+		layout()
+	end
+	local function paint()
+		for i, row in rows do
+			row.Button.Visible = i <= #obj.Value
+			if obj.Value[i] then
+				local name = options.Format and options.Format(obj.Value[i]) or tostring(obj.Value[i])
+				setText(row.Text, i .. ". " .. Lang.text(name))
+			end
+		end
+	end
+	function obj:Move(from, to, silent)
+		if not self.Value[from] or not self.Value[to] or from == to then return end
+		table.insert(self.Value, to, table.remove(self.Value, from))
+		paint()
+		if not silent then fire(self.Callback, table.clone(self.Value)) end
+	end
+	function obj:Set(values, silent)
+		self.Value = table.clone(values)
+		for i = #rows + 1, #values do
+			local row = new("TextButton", {Position=Offset(0,(i-1)*line), Size=Dim2(1,0,0,line)}, body)
+			local text = label(row, {Text="", X=6, Right=60, RowH=line, Truncate=Enum.TextTruncate.AtEnd})
+			rows[i] = {Button=row, Text=text}
+			for k, delta in {-1,1} do
+				local b = new("TextButton", {Position=Dim2(1,-(3-k)*28,0,1), Size=Offset(26,line-2), Bg="Element", Radius=Metrics.SmallRadius}, row)
+				label(b, {Text=delta < 0 and "↑" or "↓", X=6, RowH=line-2})
+				Scrolling.Tap(b, function() obj:Move(i,i+delta) end)
+			end
+			text.Active = true
+			text.InputBegan:Connect(function(input)
+				if not isClick(input) then return end
+				local index = i
+				if input.UserInputType == Enum.UserInputType.Touch then
+					Scrolling.GetPress(input).Axis = "reorder"
+				end
+				beginDrag(function(point)
+					local y = (point.Y - body.AbsolutePosition.Y) / LayerScale + body.CanvasPosition.Y
+					local nextIndex = math.clamp(math.floor(y/line)+1,1,math.max(1,#obj.Value))
+					if nextIndex ~= index then
+						obj:Move(index,nextIndex,true)
+						index = nextIndex
+					end
+				end, function()
+					if index ~= i then fire(obj.Callback,table.clone(obj.Value)) end
+				end, nil, input)
+			end)
+		end
+		paint()
+		layout()
+		if not silent then fire(self.Callback, table.clone(self.Value)) end
+	end
+	function obj:SetOptions(values) self:Set(values,true) end
+	Scrolling.Tap(head,function() obj:Toggle() end)
+	obj:Set(options.Default or options.Options or {},true)
+	obj:Toggle(options.Open == true)
+	register(self,obj,options,item)
+	return obj
+end
+
+function Section:Chart(options)
+	local h = math.max(76, options.Height or 126)
+	local item = self:_item(h,"Chart",options.Name)
+	item.Caption = label(item.Frame,{Text=options.Name,RowH=20,Truncate=Enum.TextTruncate.AtEnd})
+	local plot = new("Frame",{Bg="Element", Radius=Metrics.Radius, Position=Offset(0,22),Size=Dim2(1,0,0,h-42)},item.Frame)
+	local legend = label(item.Frame,{Text="",Y=h-19,RowH=18,TextSize=11,Fg="InactiveText",Truncate=Enum.TextTruncate.AtEnd})
+	for i = 1,3 do
+		new("Frame",{Bg="Outline",Size=Dim2(1,0,0,1),Position=Dim2(0,0,i/4,0)},plot)
+	end
+	local bars = {}
+	local limit = math.clamp(math.floor(options.MaxPoints or 60),2,200)
+	local obj = {Item=item,Value={}}
+	local format = options.Format or tostring
+	function obj:Set(values)
+		local n = math.min(limit,#values)
+		local lo,hi = math.huge,-math.huge
+		self.Value = {}
+		for i=1,n do
+			local v = tonumber(values[#values-n+i]) or 0
+			self.Value[i] = v
+			lo,hi = math.min(lo,v),math.max(hi,v)
+		end
+		local low,high = options.Min or math.min(0,lo), options.Max or hi
+		if n > 0 and high <= low then high = low + 1 end
+		for i=1,n do
+			local bar = bars[i] or new("Frame",{Bg="Accent",AnchorPoint=Vec2(0,1)},plot)
+			bars[i] = bar
+			bar.Visible = true
+			bar.Position = Dim2((i-1)/n,0,1,0)
+			local ratio = math.clamp((self.Value[i]-low)/math.max(high-low,1e-9),0,1)
+			bar.Size = Dim2(1/n,0,ratio,ratio == 0 and 1 or 0)
+		end
+		for i=n+1,#bars do bars[i].Visible=false end
+		setText(legend, n==0 and "—" or (format(lo).."  –  "..format(hi).."     •     "..format(self.Value[n])))
+	end
+	function obj:Push(value)
+		local values = table.clone(self.Value)
+		table.insert(values,value)
+		self:Set(values)
+	end
+	obj:Set(options.Values or {})
+	return self:_control(obj,item)
+end
+
+-- Page tabs participate in resize and theme passes, never in the sidebar.
+function Window:CustomPage(options)
+	local win = self
+	local page = self:Tab({Name=options.Name,Icon=options.Icon,Private=true})
+	page.Previous = self.CurrentTab
+	page.Back = page:Section({Name=options.Name,Side=1})
+	page.Back:Button({Name=options.BackText or "Back",NoSave=true,Callback=function() page:Close() end})
+	function page:Open()
+		if win.CurrentTab ~= self then self.Previous = win.CurrentTab end
+		win:SelectTab(self)
+		if options.OnOpen then options.OnOpen(self) end
+	end
+	function page:Close()
+		if win.CurrentTab ~= self then return end
+		if self.Previous then win:SelectTab(self.Previous) end
+		if options.OnClose then options.OnClose(self) end
+	end
+	if options.Build then options.Build(page) end
+	return page
+end
+
+function Window:Overlay(options)
+	local width = options.Width or 210
+	local frame = new("Frame",{Bg="Background",Radius=Metrics.Radius,Border="Outline",Active=true,
+		Visible=false,Position=options.Position or Offset(16,64),Size=Offset(width,30)},self.Screen)
+	local title = label(frame,{Text=options.Name,Fg="Accent",X=10,RowH=26})
+	self:_makeDraggable(title,frame)
+	local rows = {}
+	local obj = {Instance=frame}
+	function obj:Set(lines)
+		for i,line in lines or {} do
+			local row = rows[i] or label(frame,{Text="",X=10,Right=8,Y=24+(i-1)*18,RowH=18,TextSize=12,Truncate=Enum.TextTruncate.AtEnd})
+			rows[i] = row
+			row.Visible = true
+			setText(row,line)
+		end
+		local count = lines and #lines or 0
+		for i=count+1,#rows do rows[i].Visible=false end
+		frame.Size = Offset(width,30+18*count)
+		frame.Visible = count>0
+	end
+	return obj
+end
 
 local LastWindow
 BlobMin.SetLucide = setLucide
